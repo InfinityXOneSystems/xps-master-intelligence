@@ -1,0 +1,83 @@
+version: '3.8'
+
+services:
+  # ----------------------------------------
+  # Frontend: Open Lovable UI
+  # ----------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-postgres://postgres:password@postgres:5432/xps_db}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - OPENCLAW_URL=http://orchestrator:18789
+      - NEXT_PUBLIC_SUPABASE_URL=${SUPABASE_URL}
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
+    depends_on:
+      - postgres
+      - redis
+
+  # ----------------------------------------
+  # Orchestrator: OpenClaw Agent Engine
+  # ----------------------------------------
+  orchestrator:
+    build:
+      context: ./orchestrator
+    ports:
+      - "18789:18789"
+    environment:
+      - GATEWAY_BIND=0.0.0.0
+      - BROWSER_WS_ENDPOINT=ws://steel-browser:3000
+    volumes:
+      - openclaw-data:/root/.openclaw
+
+  # ----------------------------------------
+  # Scraper & Lead Gen Pipeline
+  # ----------------------------------------
+  scraper-engine:
+    build:
+      context: ./scraper-engine
+    environment:
+      - FIRECRAWL_API_KEY=${FIRECRAWL_API_KEY}
+      - DATABASE_URL=${DATABASE_URL:-postgres://postgres:password@postgres:5432/xps_db}
+      - STEEL_BROWSER_URL=ws://steel-browser:3000
+    depends_on:
+      - postgres
+
+  # ----------------------------------------
+  # Infrastructure: Browser
+  # ----------------------------------------
+  steel-browser:
+    image: ghcr.io/steel-dev/steel-browser:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - MAX_CONCURRENT_SESSIONS=10
+
+  # ----------------------------------------
+  # Infrastructure: Databases
+  # ----------------------------------------
+  postgres:
+    image: postgres:15-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=xps_db
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+
+volumes:
+  openclaw-data:
+  postgres-data:
+  redis-data:
